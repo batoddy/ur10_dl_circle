@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""results/ klasöründeki ölçümlerden rapor tablosunu ve grafikleri üretir.
+"""result/ klasöründeki ölçümlerden rapor tablosunu ve grafikleri üretir.
 
 Okur : olcumler.csv (measure_circle.py'nin özet satırları) ve *_iz.csv (tur boyunca uç konumları)
 Yazar: sonuclar.md (tablo), ozet.png (tüm çemberler), cember_<n>.png (her çember için iz + hata)
 Aynı çember ve etiket birden fazla ölçülmüşse en son ölçüm kullanılır.
 
-Kullanım: python3 plot_results.py [results klasörü]
+Kullanım: python3 plot_results.py [result klasörü]  (varsayılan: paketin result/ klasörü)
 """
 import csv
 import math
@@ -16,7 +16,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-RESULTS = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/ytu_ce/BLM6191-Robotlar/odev_2/results")
+RESULTS = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "result")
 
 # Renkler: etiket başına sabit (dl = mavi, moveit = turuncu), yazılar ve eksenler gri tonlarda
 COLORS = {"dl": "#257de0", "moveit": "#f47230"}
@@ -51,14 +52,11 @@ def main():
     with open(os.path.join(RESULTS, "olcumler.csv")) as f:
         rows = list(csv.DictReader(f))
 
-    # Her (çember, etiket) için en son ölçüm; çemberler bu son ölçümlerin sırasıyla numaralanır
-    latest, order = {}, {}
-    for index, row in enumerate(rows):
+    # Her (çember, etiket) için en son ölçüm; çemberler ilk ölçüldükleri sırayla numaralanır
+    latest, circles = {}, []
+    for row in rows:
         key = circle_key(row)
         latest[(key, row["etiket"])] = row
-        order[(key, row["etiket"])] = index
-    circles = []
-    for (key, lab), index in sorted(order.items(), key=lambda item: item[1]):
         if key not in circles:
             circles.append(key)
     labels = [lab for lab in ("dl", "moveit") if any((c, lab) in latest for c in circles)]
@@ -109,7 +107,7 @@ def main():
     axes[0].legend(loc="upper left")
     fig.suptitle("Uç ile hedef çember arasındaki uzaklık (Gazebo, /tf)", x=0.01, ha="left", color=INK)
     fig.tight_layout()
-    fig.savefig(os.path.join(RESULTS, "ozet.png"), dpi=150)
+    fig.savefig(os.path.join(RESULTS, "ozet.png"), dpi=300)
     plt.close(fig)
 
     # --- Her çember: solda 3B iz, sağda tur boyunca hata ---
@@ -134,6 +132,12 @@ def main():
             trace = sorted(trace, key=lambda p: p["phi_deg"])
             ax2.plot([p["phi_deg"] for p in trace], [p["uzaklik_mm"] for p in trace],
                      color=COLORS[lab], linewidth=2, label=NAMES[lab])
+        # Üç eksen aynı ölçekte: çemberin merkezinde, yarıçaptan biraz geniş bir küp
+        half = r * 1.15
+        ax3.set_xlim(cx - half, cx + half)
+        ax3.set_ylim(cy - half, cy + half)
+        ax3.set_zlim(cz - half, cz + half)
+        ax3.set_box_aspect((1, 1, 1))
         ax3.set_xlabel("x (m)")
         ax3.set_ylabel("y (m)")
         ax3.set_zlabel("z (m)")
@@ -152,7 +156,7 @@ def main():
         fig.suptitle(f"C{i}: merkez ({cx:g}, {cy:g}, {cz:g}) m, r = {r:g} m, eğim = {tilt:g}°",
                      x=0.01, ha="left", color=INK)
         fig.tight_layout()
-        fig.savefig(os.path.join(RESULTS, f"cember_{i}.png"), dpi=150)
+        fig.savefig(os.path.join(RESULTS, f"cember_{i}.png"), dpi=300)
         plt.close(fig)
 
     print(f"Yazıldı: {RESULTS}/sonuclar.md, ozet.png, cember_1..{len(circles)}.png")

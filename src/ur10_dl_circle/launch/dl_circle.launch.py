@@ -1,6 +1,6 @@
 """Gazebo'ya çemberi çizer ve ur10_node'u aynı çemberle çalıştırır.
 
-measure:=true (varsayılan) ise measure_circle.py ucun çembere uzaklığını ölçüp results/ klasörüne yazar.
+measure:=true (varsayılan) ise measure_circle.py ucun çembere uzaklığını ölçüp result/ klasörüne yazar.
 Önce sim.launch.py açık olmalı. Örnek:
   ros2 launch ur10_dl_circle dl_circle.launch.py center_y:=0.6 center_z:=0.6 radius:=0.35 tilt_deg:=45
 """
@@ -43,7 +43,7 @@ def generate_launch_description():
         parameters=[{name: ParameterValue(LaunchConfiguration(name), value_type=float) for name in CIRCLE_ARGS}],
     )
 
-    # 3) Ölçüm: ucun gerçek konumunu (/tf) çemberle karşılaştırır, sonucu results/ klasörüne yazar
+    # 3) Ölçüm: ucun gerçek konumunu (/tf) çemberle karşılaştırır, sonucu result/ klasörüne yazar
     measure = Node(
         package="ur10_dl_circle",
         executable="measure_circle.py",

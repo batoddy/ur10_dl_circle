@@ -3,7 +3,7 @@
 MoveIt gerektirdiği için simülasyon hocanın launch'ıyla açılmalı (sim.launch.py değil):
   ros2 launch ur10_cpp ur10_gazebo_moveit.launch.py gazebo_rim:=false
   ros2 launch ur10_dl_circle moveit_circle.launch.py center_y:=0.3 center_z:=0.6 radius:=0.35 tilt_deg:=45
-Sonuç, results/olcumler.csv'ye "moveit" etiketiyle yazılır.
+Sonuç, result/olcumler.csv'ye "moveit" etiketiyle yazılır.
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription

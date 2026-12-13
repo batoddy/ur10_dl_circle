@@ -2,8 +2,8 @@
 """Robotun ucu (l_tip) çemberi ne kadar doğru dolaştı, onu ölçer.
 
 Robot hareket etmeye başlayınca /tf'ten world → l_tip konumunu saniyede 50 kez okur. Uç, çemberin
-başlangıç noktasına (phi = 0, merkez + r·x) ilk ulaştığı andan hareket bitene kadarki ölçümler "tur"
-sayılır (öncesi, çemberin başına yaklaşma). Hangi node'un robotu hareket ettirdiğine bakmaz: bizim
+başlangıç noktasına (phi = 0, merkez + r·x) yaklaşmayı bitirip vardığı andan hareket bitene kadarki
+ölçümler "tur" sayılır (öncesi, çemberin başına yaklaşma; bkz. lap_start). Hangi node'un robotu hareket ettirdiğine bakmaz: bizim
 ur10_node da, hocanın MoveIt'li sphere_trajectory'si de aynı şekilde ölçülür (label parametresi).
 
 Sonuç: ekrana özet + output_dir/olcumler.csv'ye bir satır + output_dir/<etiket>_<çember>_iz.csv.
@@ -32,7 +32,8 @@ class MeasureCircle(Node):
         self.radius = p("radius", 0.25)
         self.tilt_deg = p("tilt_deg", 45.0)
         self.label = p("label", "dl")
-        self.output_dir = os.path.expanduser(p("output_dir", "~/ytu_ce/BLM6191-Robotlar/odev_2/results"))
+        # Varsayılan: paketin result/ klasörü (launch workspace kökünden çalıştırılır)
+        self.output_dir = os.path.abspath(os.path.expanduser(p("output_dir", "src/ur10_dl_circle/result")))
 
         # Çember düzlemi: u = x ekseni, v = (0, cos t, sin t), normal = u × v (ur10_node ile aynı)
         t = math.radians(self.tilt_deg)
@@ -104,21 +105,42 @@ class MeasureCircle(Node):
                                       sum(w[i] * self.u[i] for i in range(3)))) % 360.0
         return math.hypot(plane, radial), plane, radial, phi
 
+    def covers_circle(self, samples):
+        """Bu ölçümler çemberin bütün 5°'lik dilimlerinden geçiyor mu?"""
+        bins = {int(self.circle_errors(x, y, z)[3] // BIN_DEG) % (360 // BIN_DEG) for _, x, y, z in samples}  # 360° → 0. dilim
+        return len(bins) == 360 // BIN_DEG
+
+    def lap_start(self):
+        """Turun başladığı ölçümün sırası.
+
+        Uç başlangıç noktasının yakınına (START_RADIUS) birkaç kez gelmiş olabilir (önceki turdan orada
+        durması, yaklaşma, tur sonu). Her gelişte noktaya en çok yaklaştığı an (= yaklaşmanın bittiği an)
+        aday; ondan sonra çemberin tamamı dolaşılmışsa tur oradan başlar. Sondan başa bakılır, yani tam
+        turdan hemen önceki geliş seçilir. Tam tur yoksa ilk geliş kullanılır.
+        """
+        near = [i for i, s in enumerate(self.samples) if math.dist(s[1:], self.start_point) < START_RADIUS]
+        visits = []  # ardışık yakın ölçüm grupları
+        for i in near:
+            if visits and i == visits[-1][-1] + 1:
+                visits[-1].append(i)
+            else:
+                visits.append([i])
+        starts = [min(v, key=lambda i: math.dist(self.samples[i][1:], self.start_point)) for v in visits]
+        for k in reversed(starts):
+            if self.covers_circle(self.samples[k:]):
+                return k
+        return starts[0] if starts else len(self.samples)
+
     def finish(self):
         self.done = True
-        # Tur: uç başlangıç noktasına ilk ulaştığı andan sonrası
-        lap = []
-        for s in self.samples:
-            if not lap and math.dist(s[1:], self.start_point) > START_RADIUS:
-                continue
-            lap.append(s)
+        lap = self.samples[self.lap_start():]
 
         rows = []
         bins = set()
         for stamp, x, y, z in lap:
             dist, plane, radial, phi = self.circle_errors(x, y, z)
             rows.append((stamp - lap[0][0], x, y, z, phi, dist * 1000, plane * 1000, radial * 1000))
-            bins.add(int(phi // BIN_DEG))
+            bins.add(int(phi // BIN_DEG) % (360 // BIN_DEG))  # 360° → 0. dilim
         completed = len(bins) == 360 // BIN_DEG
 
         name = (f"{self.label}_c{self.center[0]:g}_{self.center[1]:g}_{self.center[2]:g}"
