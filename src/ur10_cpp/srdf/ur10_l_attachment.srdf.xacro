@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Stock UR SRDF plus the L-shaped attachment from urdf/ur10_l_attachment.urdf.xacro.
+     The L is fixed to tool0 and touches wrist_3_link, so collisions with those two are
+     disabled. Every other pair stays checked, so MoveIt avoids hitting the rest of the
+     arm or the environment with the L. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg name)">
+  <xacro:arg name="name" default="ur"/>
+
+  <xacro:include filename="$(find ur_moveit_config)/srdf/ur_macro.srdf.xacro"/>
+
+  <xacro:ur_srdf/>
+
+  <disable_collisions link1="l_attachment" link2="tool0" reason="Adjacent"/>
+  <disable_collisions link1="l_attachment" link2="wrist_3_link" reason="Adjacent"/>
+</robot>

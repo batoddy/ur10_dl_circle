@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<!-- UR robot for Gazebo (stock ur_gz.urdf.xacro) plus an L-shaped marker on the tool flange.
+     The L is deliberately asymmetric (stem along tool0 +Z, foot along tool0 +Y) so that
+     rotations of every wrist joint are easy to see. It has matching visual and
+     collision boxes. MoveIt needs the srdf/ur10_l_attachment.srdf.xacro companion so that
+     the L is not reported as colliding with its adjacent links.
+     NOTE keep colons followed by a space out of comments here. ur_sim_control passes the
+     xacro output to a ROS parameter without ParameterValue, so launch parses the whole URDF
+     as YAML and such a comment breaks it. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg name)">
+  <xacro:arg name="name" default="ur"/>
+  <xacro:arg name="tf_prefix" default=""/>
+
+  <xacro:include filename="$(find ur_simulation_gz)/urdf/ur_gz.urdf.xacro"/>
+
+  <!-- L dimensions in metres -->
+  <xacro:property name="l_thickness" value="0.04"/>
+  <xacro:property name="l_stem_length" value="0.20"/>
+  <xacro:property name="l_foot_length" value="0.15"/>
+  <xacro:property name="l_mass" value="0.3"/>
+
+  <link name="$(arg tf_prefix)l_attachment">
+    <visual name="stem">
+      <origin xyz="0 0 ${l_stem_length / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${l_thickness} ${l_thickness} ${l_stem_length}"/>
+      </geometry>
+      <material name="l_stem_red">
+        <color rgba="0.9 0.1 0.1 1.0"/>
+      </material>
+    </visual>
+    <collision name="stem">
+      <origin xyz="0 0 ${l_stem_length / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${l_thickness} ${l_thickness} ${l_stem_length}"/>
+      </geometry>
+    </collision>
+    <visual name="foot">
+      <!-- starts at the stem axis and extends l_foot_length along +Y at the stem's far end -->
+      <origin xyz="0 ${(l_foot_length - l_thickness) / 2} ${l_stem_length - l_thickness / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${l_thickness} ${l_foot_length + l_thickness} ${l_thickness}"/>
+      </geometry>
+      <material name="l_foot_yellow">
+        <color rgba="1.0 0.85 0.0 1.0"/>
+      </material>
+    </visual>
+    <collision name="foot">
+      <origin xyz="0 ${(l_foot_length - l_thickness) / 2} ${l_stem_length - l_thickness / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${l_thickness} ${l_foot_length + l_thickness} ${l_thickness}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 ${l_foot_length / 4} ${l_stem_length / 2}" rpy="0 0 0"/>
+      <mass value="${l_mass}"/>
+      <inertia ixx="0.002" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.0005"/>
+    </inertial>
+  </link>
+
+  <joint name="$(arg tf_prefix)l_attachment_joint" type="fixed">
+    <parent link="$(arg tf_prefix)tool0"/>
+    <child link="$(arg tf_prefix)l_attachment"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Frame at the outer end of the foot, the point that follows trajectories.
+       Same orientation as l_attachment. No geometry, so it does not affect collisions. -->
+  <link name="$(arg tf_prefix)l_tip"/>
+
+  <joint name="$(arg tf_prefix)l_tip_joint" type="fixed">
+    <parent link="$(arg tf_prefix)l_attachment"/>
+    <child link="$(arg tf_prefix)l_tip"/>
+    <origin xyz="0 ${l_foot_length} ${l_stem_length - l_thickness / 2}" rpy="0 0 0"/>
+  </joint>
+</robot>
