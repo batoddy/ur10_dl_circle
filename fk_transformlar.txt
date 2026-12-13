@@ -1,0 +1,229 @@
+UR10 + L ataşmanı — İleri Kinematik (FK) dönüşüm matrisleri
+=============================================================
+
+Kaynak: çalışan sistemdeki /robot_description (URDF) ve PDF Tablo 1.
+Birimler: metre, radyan.  Kısaltma: ci = cos(qi), si = sin(qi).
+
+Eklem sırası (controller sırası):
+  q1 = shoulder_pan_joint     q4 = wrist_1_joint
+  q2 = shoulder_lift_joint    q5 = wrist_2_joint
+  q3 = elbow_joint            q6 = wrist_3_joint
+
+Her döner eklem için URDF kuralı:
+  T_(ebeveyn→çocuk)(q) = Trans(xyz) · Rot(rpy) · Rz(q)
+  - Trans(xyz) ve Rot(rpy) sabittir (eklemin <origin> etiketi)
+  - Rz(q) eklemin kendi dönmesidir (tüm eklemlerde eksen = z)
+  - Rot(rpy) = Rz(yaw) · Ry(pitch) · Rx(roll)   (sabit eksenli X-Y-Z, PDF ile aynı)
+
+ÖNEMLİ: PDF Tablo 1'deki "göreli rotasyon" değerleri, robotun VARSAYILAN duruşundaki
+(q = [0, -π/2, 0, -π/2, 0, 0]) eklem açılarını İÇERİYOR. Örneğin shoulder→upper_arm için
+Tablo 1'deki (+90°, +90°, 0°) = Rx(90°)·Rz(q2 = -90°). Bu yüzden FK için Tablo 1'deki
+rotasyonlar doğrudan sabit matris olarak kullanılmamalı; aşağıdaki sabit kısım + Rz(q)
+ayrımı kullanılmalı. (Ötelemeler Tablo 1 ile aynı; sadece wrist_1 z'si URDF'te 0.163941.)
+
+
+Temel matrisler
+---------------
+        | c  -s   0 |            | 1   0   0 |
+Rz(q) = | s   c   0 |    Rx(a) = | 0   c  -s |      (c = cos, s = sin)
+        | 0   0   1 |            | 0   s   c |
+
+
+-------------------------------------------------------------
+T_bb : base_link → base_link_inertia        (sabit, Rz(π))
+-------------------------------------------------------------
+        | -1   0   0   0 |
+T_bb =  |  0  -1   0   0 |
+        |  0   0   1   0 |
+        |  0   0   0   1 |
+
+(world → base_link birim matristir, robot orijinde.)
+
+
+-------------------------------------------------------------
+T01 : base_link_inertia → shoulder_link     (q1, shoulder_pan)
+      origin: xyz = (0, 0, 0.1273), rpy = (0, 0, 0)
+-------------------------------------------------------------
+        | c1  -s1   0   0      |
+T01 =   | s1   c1   0   0      |
+        | 0    0    1   0.1273 |
+        | 0    0    0   1      |
+
+
+-------------------------------------------------------------
+T12 : shoulder_link → upper_arm_link        (q2, shoulder_lift)
+      origin: xyz = (0, 0, 0), rpy = (π/2, 0, 0)    → Rx(90°)·Rz(q2)
+-------------------------------------------------------------
+        | c2  -s2   0   0 |
+T12 =   | 0    0   -1   0 |
+        | s2   c2   0   0 |
+        | 0    0    0   1 |
+
+
+-------------------------------------------------------------
+T23 : upper_arm_link → forearm_link         (q3, elbow)
+      origin: xyz = (-0.612, 0, 0), rpy = (0, 0, 0)
+-------------------------------------------------------------
+        | c3  -s3   0  -0.612 |
+T23 =   | s3   c3   0   0     |
+        | 0    0    1   0     |
+        | 0    0    0   1     |
+
+
+-------------------------------------------------------------
+T34 : forearm_link → wrist_1_link           (q4, wrist_1)
+      origin: xyz = (-0.5723, 0, 0.163941), rpy = (0, 0, 0)
+-------------------------------------------------------------
+        | c4  -s4   0  -0.5723   |
+T34 =   | s4   c4   0   0        |
+        | 0    0    1   0.163941 |
+        | 0    0    0   1        |
+
+
+-------------------------------------------------------------
+T45 : wrist_1_link → wrist_2_link           (q5, wrist_2)
+      origin: xyz = (0, -0.1157, 0), rpy = (π/2, 0, 0)    → Rx(90°)·Rz(q5)
+-------------------------------------------------------------
+        | c5  -s5   0   0      |
+T45 =   | 0    0   -1  -0.1157 |
+        | s5   c5   0   0      |
+        | 0    0    0   1      |
+
+
+-------------------------------------------------------------
+T56 : wrist_2_link → wrist_3_link           (q6, wrist_3)
+      origin: xyz = (0, 0.0922, 0), rpy = (π/2, π, π)
+      Not: Rz(π)·Ry(π)·Rx(π/2) = Rx(-π/2)               → Rx(-90°)·Rz(q6)
+-------------------------------------------------------------
+        |  c6  -s6   0   0      |
+T56 =   |  0    0    1   0.0922 |
+        | -s6  -c6   0   0      |
+        |  0    0    0   1      |
+
+
+-------------------------------------------------------------
+Sabit uç zinciri: wrist_3_link → flange → tool0 → l_attachment → l_tip
+-------------------------------------------------------------
+wrist_3_link → flange : rpy = (0, -π/2, -π/2)
+        | 0  1  0  0 |
+T6f =   | 0  0  1  0 |
+        | 1  0  0  0 |
+        | 0  0  0  1 |
+
+flange → tool0 : rpy = (π/2, 0, π/2)
+        | 0  0  1  0 |
+Tft =   | 1  0  0  0 |
+        | 0  1  0  0 |
+        | 0  0  0  1 |
+
+T6f · Tft = I  →  tool0, wrist_3_link ile AYNI çerçeve (dönme yok, öteleme yok).
+
+tool0 → l_attachment : birim matris (I)
+
+l_attachment → l_tip : xyz = (0, 0.15, 0.18), rpy = (0, 0, 0)
+        | 1  0  0  0    |
+Tlt =   | 0  1  0  0.15 |
+        | 0  0  1  0.18 |
+        | 0  0  0  1    |
+
+Toplam sabit uç dönüşümü:
+T6_tip = T6f · Tft · I · Tlt = Tlt      (sadece (0, 0.15, 0.18) öteleme)
+
+
+=============================================================
+Tam FK zinciri
+=============================================================
+
+T_world_ltip(q) = T_bb · T01(q1) · T12(q2) · T23(q3) · T34(q4) · T45(q5) · T56(q6) · T6_tip
+
+Sonuç 4x4 matrisin:
+  - sağ üst 3x1 sütunu  → l_tip konumu (x, y, z), world çerçevesinde
+  - sol üst 3x3 bloğu   → l_tip yönelimi (döndürme matrisi)
+    (Ağın girdisi için "6D gösterim" = bu matrisin ilk iki sütunu)
+
+
+=============================================================
+T_0L : world → l_tip, AÇIK (çarpılmış) HALİ
+=============================================================
+
+Sabitler:
+  d1 = 0.1273     a2 = -0.612     a3 = -0.5723
+  d4 = 0.163941   d5 = 0.1157     d6 = 0.0922
+  Ly = 0.15       Lz = 0.18       (L ataşmanı ucu, tool0 çerçevesinde)
+
+Kısaltmalar:
+  ci = cos(qi), si = sin(qi)
+  c23  = cos(q2+q3),     s23  = sin(q2+q3)
+  c234 = cos(q2+q3+q4),  s234 = sin(q2+q3+q4)
+
+Neden toplamlar çıkıyor: q2, q3, q4 eksenleri birbirine paralel. Bu üç eklem
+aynı düzlemde çalışan 3 eklemli düzlemsel bir kol gibi davranıyor, dönmeleri toplanıyor.
+
+---- 1) Bilek + L ucu, wrist_1 çerçevesinde (sadece q5, q6) ----
+  wx = -(d6 + Lz)·s5 - Ly·c5·s6
+  wy = -d5 + Ly·c6
+  wz =  (d6 + Lz)·c5 - Ly·s5·s6
+
+---- 2) Kol düzlemi (q2, q3, q4) ----
+  u = a2·c2 + a3·c23 + c234·wx - s234·wy      (kol düzleminde yatay uzanım)
+  h = a2·s2 + a3·s23 + s234·wx + c234·wy      (omuzdan yükseklik)
+  e = d4 + wz                                 (kol düzlemine dik yan kaçıklık)
+
+---- 3) Konum (taban dönmesi q1 ile) ----
+  x = -c1·u - s1·e
+  y = -s1·u + c1·e
+  z =  d1 + h
+
+---- 4) Yönelim (döndürme matrisi R, world çerçevesinde) ----
+  R11 = -c1·(c234·c5·c6 - s234·s6) - s1·s5·c6
+  R12 =  c1·(c234·c5·s6 + s234·c6) + s1·s5·s6
+  R13 =  c1·c234·s5 - s1·c5
+
+  R21 = -s1·(c234·c5·c6 - s234·s6) + c1·s5·c6
+  R22 =  s1·(c234·c5·s6 + s234·c6) - c1·s5·s6
+  R23 =  s1·c234·s5 + c1·c5
+
+  R31 =  s234·c5·c6 + c234·s6
+  R32 = -s234·c5·s6 + c234·c6
+  R33 = -s234·s5
+
+---- Sonuç ----
+            | R11  R12  R13  x |
+  T_0L  =   | R21  R22  R23  y |
+            | R31  R32  R33  z |
+            |  0    0    0   1 |
+
+---- Elle kontrol, varsayılan duruş q = [0, -π/2, 0, -π/2, 0, 0] ----
+  c1=1, s1=0, c2=0, s2=-1, c23=0, s23=-1, c234=-1, s234=0, c5=1, s5=0, c6=1, s6=0
+  wx = 0,  wy = -0.1157 + 0.15 = 0.0343,  wz = 0.0922 + 0.18 = 0.2722
+  u  = 0 + 0 + (-1)(0) - 0 = 0
+  h  = 0.612 + 0.5723 + 0 + (-1)(0.0343) = 1.1500
+  e  = 0.163941 + 0.2722 = 0.436141
+  x = 0,  y = 0.4361,  z = 0.1273 + 1.1500 = 1.2773      → Tablo 2: (0, 0.4361, 1.2773) ✓
+  R = [[1,0,0],[0,0,1],[0,-1,0]] = Rx(-90°)              → Tablo 2: (-90°, 0, 0)        ✓
+
+---- Elle kontrol, sadece q1 = +90° (diğerleri varsayılan) ----
+  c1=0, s1=1  →  x = -e = -0.4361,  y = u = 0,  z = 1.2773
+  (uç, z ekseni etrafında +90° dönmüş: (0, 0.4361) → (-0.4361, 0)) ✓
+
+
+=============================================================
+Doğrulama: varsayılan duruş  q = [0, -π/2, 0, -π/2, 0, 0]
+(elle hesaplandı, PDF Tablo 2 ile karşılaştırıldı)
+=============================================================
+
+Çerçeve          Hesaplanan konum             Tablo 2
+shoulder_link    (0, 0,      0.1273)          (0, 0,      0.1273)   ✓
+forearm_link     (0, 0,      0.7393)          (0, 0,      0.7393)   ✓
+wrist_1_link     (0, 0.1639, 1.3116)          (0, 0.1639, 1.3116)   ✓
+wrist_2_link     (0, 0.1639, 1.4273)          (0, 0.1639, 1.4273)   ✓
+wrist_3_link     (0, 0.2561, 1.4273)          (0, 0.2561, 1.4273)   ✓
+l_tip            (0, 0.4361, 1.2773)          (0, 0.4361, 1.2773)   ✓
+
+Yönelimler: wrist_1 = Rx(-90°), wrist_2 = I, wrist_3 = tool0 = l_tip = Rx(-90°)  → Tablo 2 ile aynı ✓
+
+
+Not: UR'nin resmi DH parametreleri (d1 = 0.1273, a2 = -0.612, a3 = -0.5723,
+d4 = 0.163941, d5 = 0.1157, d6 = 0.0922) de aynı uç pozunu verir, ama ara çerçeveler
+URDF'tekilerden farklıdır. TF ve MoveIt ile birebir karşılaştırabilmek için burada
+URDF biçimi kullanıldı.
